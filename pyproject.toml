@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chiefofstaff"
+version = "0.1.0"
+description = "Chief of Staff CLI for founders: 6 roles, 30 skills, run on Claude Code. Drafts only."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Connor O'Dea" }]
+dependencies = []
+
+[project.scripts]
+cos = "chiefofstaff.cli:main"
+chiefofstaff = "chiefofstaff.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+chiefofstaff = ["skills/*/*.md", "templates/*.md", "example/*.md", "example/inputs/*"]

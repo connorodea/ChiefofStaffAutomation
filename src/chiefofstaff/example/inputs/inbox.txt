@@ -1,0 +1,24 @@
+(fictional example inbox export)
+
+From: Elena Park <elena@foundryseed.example>
+Subject: Board pack - Friday?
+Can you get me the Q4 pre-read by Friday 10am? Mainly want the ARR trajectory and Head of Sales update.
+
+From: Dana Kim
+Subject: Cedar renewal - they want a 15% discount
+Cedar says budget is tight; asking 15% off for a 2-year term. Need your call before Tuesday's call.
+
+From: Jordan Ellis
+Subject: Re: Final round
+Looking forward to Monday. Could you share the comp range before we meet?
+
+From: Marcus Lee
+Subject: Bayside 3PL proposal
+Proposal sent Thursday, $52k. Their VP Ops asked for a security questionnaire. I promised it by Wed.
+
+From: newsletter@logisticsweekly.example
+Subject: This week in warehousing
+
+From: vendor@aipartners.example
+Subject: Quick sync Wednesday?
+Confirming our coffee Wednesday 11:00.
