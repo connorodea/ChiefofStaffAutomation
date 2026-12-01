@@ -8,6 +8,7 @@ from importlib import resources
 from pathlib import Path
 
 from . import __version__
+from . import connectors as conn
 from .engine import (
     CosError,
     build_prompt,
@@ -17,6 +18,7 @@ from .engine import (
     resolve_context,
     run_claude,
     save_output,
+    wrap_data,
 )
 from .skills import find_skill, load_roles, load_skills
 
@@ -74,10 +76,27 @@ def cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
-def _execute(skill_ref: str, args: argparse.Namespace, history_days: int) -> int:
+def _fetch_sources(names: list[str]) -> str:
+    """Fetch each source. One failing source becomes a note; the run continues."""
+    if not names:
+        return ""
+    cfg = conn.load_config(cos_home())
+    parts = []
+    for name in names:
+        try:
+            body = conn.fetch_source(name, cfg)
+            print(f"  fetched {name}", file=sys.stderr)
+        except conn.ConnectorError as e:
+            print(f"  warning: source {name} failed: {e}", file=sys.stderr)
+            body = f"(source unavailable: {e}. Treat this data as missing.)"
+        parts.append(wrap_data(f"source: {name}", body))
+    return "\n\n".join(parts)
+
+
+def _execute(skill_ref: str, args: argparse.Namespace, history_days: int, sources: list[str]) -> int:
     skill = find_skill(skill_ref)
     context_path = resolve_context(args.context)
-    inputs = read_inputs(args.input or [])
+    inputs = "\n\n".join(x for x in (read_inputs(args.input or []), _fetch_sources(sources)) if x)
     history = recent_outputs(history_days, exclude_ref=skill.ref) if history_days else ""
     prompt = build_prompt(skill, context_path.read_text(), inputs, history)
 
@@ -94,11 +113,50 @@ def _execute(skill_ref: str, args: argparse.Namespace, history_days: int) -> int
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    return _execute(args.skill, args, args.history)
+    return _execute(args.skill, args, args.history, args.sources or [])
 
 
 def cmd_monday(args: argparse.Namespace) -> int:
-    return _execute(BRIEFING, args, args.history)
+    sources = args.sources
+    if not sources and not args.input:
+        sources = conn.load_config(cos_home()).get("monday", {}).get("sources", [])
+    return _execute(BRIEFING, args, args.history, sources or [])
+
+
+def cmd_connectors(args: argparse.Namespace) -> int:
+    path = conn.config_path(cos_home())
+    if args.action == "init":
+        if path.exists() and not args.force:
+            print(f"Config already exists: {path}\nUse --force to overwrite.")
+            return 1
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(conn.EXAMPLE_CONFIG)
+        print(f"Wrote {path}. Uncomment the sources you want, then run `cos connectors test <name>`.")
+        return 0
+    cfg = conn.load_config(cos_home())
+    if args.action == "list":
+        print("Connector types (all read-only):")
+        for kind, (_, summary) in sorted(conn.REGISTRY.items()):
+            print(f"  {kind:<8} {summary}")
+        sources = cfg.get("sources", {})
+        print(f"\nConfigured sources ({path}):")
+        if not sources:
+            print("  none - run `cos connectors init`")
+        for name, opts in sources.items():
+            print(f"  {name:<14} type={opts.get('type')}")
+        print(f"\nMonday default: {cfg.get('monday', {}).get('sources', []) or 'none'}")
+        return 0
+    if not args.name:
+        print(f"`cos connectors {args.action}` needs a source name.")
+        return 1
+    body = conn.fetch_source(args.name, cfg)
+    if args.action == "test":
+        lines = body.splitlines()
+        print("\n".join(lines[:10]))
+        print(f"\nOK: {args.name} returned {len(lines)} lines, {len(body)} chars.")
+    else:
+        print(body)
+    return 0
 
 
 def cmd_outputs(args: argparse.Namespace) -> int:
@@ -116,6 +174,8 @@ def cmd_outputs(args: argparse.Namespace) -> int:
 def _add_run_flags(p: argparse.ArgumentParser, default_history: int) -> None:
     p.add_argument("-i", "--input", action="append", metavar="FILE",
                    help="input file (repeatable); '-' reads stdin")
+    p.add_argument("-f", "--from", dest="sources", action="append", metavar="SOURCE",
+                   help="pull a configured connector source (repeatable), see `cos connectors list`")
     p.add_argument("-c", "--context", help="business context file (default: ./context.md, then ~/.chiefofstaff/context.md)")
     p.add_argument("--history", type=int, default=default_history, metavar="DAYS",
                    help=f"include saved outputs from the last N days (default {default_history})")
@@ -160,6 +220,12 @@ def build_parser() -> argparse.ArgumentParser:
     _add_run_flags(p, default_history=7)
     p.set_defaults(func=cmd_monday)
 
+    p = sub.add_parser("connectors", help="read-only live data sources (calendar, tasks, email, CRM)")
+    p.add_argument("action", choices=["list", "init", "test", "fetch"])
+    p.add_argument("name", nargs="?", help="source name for test/fetch")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=cmd_connectors)
+
     p = sub.add_parser("outputs", help="list saved outputs")
     p.add_argument("-n", "--limit", type=int, default=20)
     p.set_defaults(func=cmd_outputs)
@@ -170,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except (CosError, KeyError) as e:
+    except (CosError, KeyError, conn.ConnectorError) as e:
         msg = e.args[0] if e.args else str(e)
         print(f"error: {msg}", file=sys.stderr)
         return 2

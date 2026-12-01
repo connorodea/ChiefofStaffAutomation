@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chiefofstaff"
-version = "0.1.0"
+version = "0.2.0"
 description = "Chief of Staff CLI for founders: 6 roles, 30 skills, run on Claude Code. Drafts only."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Connor O'Dea" }]
 dependencies = []
